@@ -1,7 +1,9 @@
+
 package com.solona.config;
 
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.Jwts;
+import io.jsonwebtoken.JwtException;
 import io.jsonwebtoken.security.Keys;
 
 import jakarta.servlet.FilterChain;
@@ -9,7 +11,6 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.GrantedAuthority;
@@ -73,11 +74,12 @@ public class JwtTokenValidator extends OncePerRequestFilter {
                         .getContext()
                         .setAuthentication(authentication);
 
-            } catch (Exception e) {
+            } catch (JwtException | IllegalArgumentException e) {
 
-                throw new BadCredentialsException(
-                        "Invalid JWT token..."
-                );
+                // Invalid or expired JWT.
+                // Treat the request as unauthenticated.
+                SecurityContextHolder.clearContext();
+
             }
         }
 

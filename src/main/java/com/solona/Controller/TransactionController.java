@@ -15,21 +15,28 @@ import java.util.*;
 
 @RestController
 @RequiredArgsConstructor
-@RequestMapping("/transactions")
+@RequestMapping("/api/transactions")
 public class TransactionController {
     private final TransactionService transactionService;
     private final SellerService sellerService;
 
     @GetMapping("/seller")
-    public ResponseEntity<List<Transaction>>getTransactionyBySeller(
-            @RequestHeader("Authorization") String jwt
+    public ResponseEntity<List<Transaction>> getTransactionBySeller(
+            @RequestHeader("X-User-Email") String email
     ) throws Exception {
-        Seller seller = sellerService.getSellerProfile(jwt);
+
+        // 1. Fetch the seller profile directly using the trusted email header from the Gateway
+        Seller seller = sellerService.getSellerProfileByEmail(email);
+
+        // 2. Fetch transactions using the seller object or ID
         List<Transaction> transactions = transactionService.getTransactionBySellerId(seller);
+
         return ResponseEntity.ok(transactions);
     }
+
     @GetMapping
-    public ResponseEntity<List<Transaction>> getAllTransactions(){
+    public ResponseEntity<List<Transaction>> getAllTransactions() {
+        // This endpoint doesn't require authentication/user context, so it remains clean as-is
         List<Transaction> transactions = transactionService.getAllTransaction();
         return ResponseEntity.ok(transactions);
     }

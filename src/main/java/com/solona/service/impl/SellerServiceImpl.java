@@ -2,15 +2,18 @@ package com.solona.service.impl;
 
 import com.solona.config.JwtProvider;
 import com.solona.domain.AccountStatus;
+import com.solona.domain.USER_ROLE;
 import com.solona.exception.SellerException;
 import com.solona.modal.Address;
+import com.solona.modal.BankDetails;
+import com.solona.modal.BusinessDetails;
 import com.solona.modal.Seller;
-import com.solona.repository.AddressRepository;
 import com.solona.repository.SellerRepository;
 import com.solona.service.SellerService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 
@@ -18,106 +21,174 @@ import java.util.List;
 @RequiredArgsConstructor
 public class SellerServiceImpl implements SellerService {
 
+    private static final String SELLER_PREFIX = "seller_";
+
     private final SellerRepository sellerRepository;
     private final JwtProvider jwtProvider;
     private final PasswordEncoder passwordEncoder;
-    private final AddressRepository addressRepository;
+
+    private String normalizeEmail(String email) {
+        if (email == null) return null;
+        String trimmed = email.trim();
+        return trimmed.startsWith(SELLER_PREFIX)
+                ? trimmed.substring(SELLER_PREFIX.length())
+                : trimmed;
+    }
 
     @Override
     public Seller getSellerProfile(String jwt) throws Exception {
         String email = jwtProvider.getEmailfromJwtToken(jwt);
-        //System.out.println(email);
         return this.getSellerByEmail(email);
     }
 
     @Override
+    @Transactional
     public Seller createSeller(Seller seller) throws Exception {
-
-        Seller sellerExists = sellerRepository.findByEmail(seller.getEmail());
-        if(sellerExists!=null){
-            throw new Exception("Seller already exists, Email is associated with existing account ... ");
+        String email = normalizeEmail(seller.getEmail());
+        if (email == null || email.isBlank()) {
+            throw new SellerException("Email is required");
         }
-        Address savedAddress = addressRepository.save(seller.getPickupAddress());
-        Seller newSeller = new Seller();
-        newSeller.setEmail(seller.getEmail());
-        newSeller.setPassword(passwordEncoder.encode(seller.getEmail()));
-        newSeller.setSellerName(seller.getSellerName());
-        newSeller.setPickupAddress(seller.getPickupAddress());
-        newSeller.setGSTIN(seller.getGSTIN());
-        newSeller.setRole(seller.getRole());
-        newSeller.setMobile(seller.getMobile());
-        newSeller.setBankDetails(seller.getBankDetails());
-        newSeller.setBusinessDetails(seller.getBusinessDetails());
-        return sellerRepository.save(newSeller);
+
+        Seller existingSeller = sellerRepository.findByEmail(email);
+        if (existingSeller != null && existingSeller.isEmailVerified()) {
+            throw new SellerException("Seller already exists with email: " + email);
+        }
+
+        // Reuse the pending row if the seller registered earlier but never verified their email
+        Seller target = (existingSeller != null) ? existingSeller : new Seller();
+
+        target.setEmail(email);
+        if (seller.getPassword() != null && !seller.getPassword().isBlank()) {
+            target.setPassword(passwordEncoder.encode(seller.getPassword()));
+        } else if (target.getPassword() == null) {
+            target.setPassword(passwordEncoder.encode(email));
+        }
+
+        target.setSellerName(seller.getSellerName());
+        target.setMobile(seller.getMobile());
+        target.setGSTIN(seller.getGSTIN());
+        target.setRole(USER_ROLE.ROLE_SELLER);
+        target.setEmailVerified(false);
+        target.setAccountStatus(AccountStatus.PENDING_VERIFICATION);
+
+        if (seller.getBusinessDetails() != null) {
+            target.setBusinessDetails(seller.getBusinessDetails());
+        }
+        if (seller.getBankDetails() != null) {
+            target.setBankDetails(seller.getBankDetails());
+        }
+        if (seller.getPickupAddress() != null) {
+            Address incoming = seller.getPickupAddress();
+            Address address = (target.getPickupAddress() != null)
+                    ? target.getPickupAddress()
+                    : new Address();
+            address.setName(incoming.getName());
+            address.setLocality(incoming.getLocality());
+            address.setAddress(incoming.getAddress());
+            address.setCity(incoming.getCity());
+            address.setState(incoming.getState());
+            address.setPincode(incoming.getPincode());
+            address.setMobile(incoming.getMobile());
+            target.setPickupAddress(address);
+        }
+
+        // CascadeType.ALL on Seller.pickupAddress persists Address automatically
+        return sellerRepository.save(target);
     }
 
     @Override
     public Seller getSellerById(Long id) throws SellerException {
-
         return sellerRepository.findById(id)
-                .orElseThrow(() -> new SellerException("Seller not found with Id - " +id));
+                .orElseThrow(() -> new SellerException("Seller not found with id: " + id));
     }
 
     @Override
     public Seller getSellerByEmail(String email) throws Exception {
-        Seller seller = sellerRepository.findByEmail(email);
-        if(seller == null){
-            throw new Exception("Seller not found .. ");
+        String cleanEmail = normalizeEmail(email);
+        Seller seller = sellerRepository.findByEmail(cleanEmail);
+        if (seller == null) {
+            throw new SellerException("Seller not found with email: " + cleanEmail);
         }
         return seller;
     }
 
     @Override
     public List<Seller> getAllSellers(AccountStatus status) {
+        if (status == null) {
+            return sellerRepository.findAll();
+        }
         return sellerRepository.findByAccountStatus(status);
     }
 
     @Override
+    @Transactional
     public Seller updateSeller(Long id, Seller seller) throws Exception {
-        //Seller existingSeller = sellerRepository.findById(id).orElseThrow(()->new SellerException("Seller not foudn with id "+ id));
-//        Seller existingSeller = sellerRepository.findById(id);
-        Seller Existingseller = this.getSellerById(id);
+        Seller existingSeller = this.getSellerById(id);
 
-        if(seller.getSellerName() != null){
-            Existingseller.setSellerName(seller.getSellerName());
+        if (seller.getSellerName() != null) {
+            existingSeller.setSellerName(seller.getSellerName());
         }
-        if(seller.getMobile() != null){
-            Existingseller.setMobile(seller.getMobile());
+        if (seller.getMobile() != null) {
+            existingSeller.setMobile(seller.getMobile());
         }
-        if(seller.getEmail() != null){
-            Existingseller.setEmail(seller.getEmail());
+        if (seller.getEmail() != null) {
+            existingSeller.setEmail(normalizeEmail(seller.getEmail()));
         }
-        if(seller.getBusinessDetails() != null && seller.getBusinessDetails().getBusinessName()
-        != null){
-            Existingseller.getBusinessDetails().setBusinessName(seller.getBusinessDetails().getBusinessName());
+        if (seller.getGSTIN() != null) {
+            existingSeller.setGSTIN(seller.getGSTIN());
         }
-        if(seller.getBusinessDetails() != null
-            && seller.getBankDetails().getAccountHolderName() != null
-            && seller.getBankDetails().getIfscCode()!=null
-            && seller.getBankDetails().getAccountNumber()!= null){
 
-            Existingseller.getBankDetails().setAccountHolderName(seller.getBankDetails().getAccountHolderName());
-            Existingseller.getBankDetails().setAccountNumber(seller.getBankDetails().getAccountNumber());
-            Existingseller.getBankDetails().setIfscCode(seller.getBankDetails().getIfscCode());
+        if (seller.getBusinessDetails() != null) {
+            BusinessDetails existingBiz = existingSeller.getBusinessDetails() != null
+                    ? existingSeller.getBusinessDetails()
+                    : new BusinessDetails();
+            if (seller.getBusinessDetails().getBusinessName() != null) {
+                existingBiz.setBusinessName(seller.getBusinessDetails().getBusinessName());
+            }
+            if (seller.getBusinessDetails().getBusinessEmail() != null) {
+                existingBiz.setBusinessEmail(seller.getBusinessDetails().getBusinessEmail());
+            }
+            if (seller.getBusinessDetails().getBusinessMobile() != null) {
+                existingBiz.setBusinessMobile(seller.getBusinessDetails().getBusinessMobile());
+            }
+            if (seller.getBusinessDetails().getBusinessAddress() != null) {
+                existingBiz.setBusinessAddress(seller.getBusinessDetails().getBusinessAddress());
+            }
+            existingSeller.setBusinessDetails(existingBiz);
+        }
 
+        if (seller.getBankDetails() != null) {
+            BankDetails existingBank = existingSeller.getBankDetails() != null
+                    ? existingSeller.getBankDetails()
+                    : new BankDetails();
+            if (seller.getBankDetails().getAccountHolderName() != null) {
+                existingBank.setAccountHolderName(seller.getBankDetails().getAccountHolderName());
+            }
+            if (seller.getBankDetails().getAccountNumber() != null) {
+                existingBank.setAccountNumber(seller.getBankDetails().getAccountNumber());
+            }
+            if (seller.getBankDetails().getIfscCode() != null) {
+                existingBank.setIfscCode(seller.getBankDetails().getIfscCode());
+            }
+            existingSeller.setBankDetails(existingBank);
         }
-        if(seller.getPickupAddress() != null
-            && seller.getPickupAddress().getAddress() != null
-            && seller.getPickupAddress().getMobile() != null
-            && seller.getPickupAddress().getCity() != null
-            && seller.getPickupAddress().getState() != null
-            && seller.getPickupAddress().getPincode() !=null){
 
-            Existingseller.getPickupAddress().setAddress(seller.getPickupAddress().getCity());
-            Existingseller.getPickupAddress().setCity(seller.getPickupAddress().getState());
-            Existingseller.getPickupAddress().setState(seller.getPickupAddress().getMobile());
-            Existingseller.getPickupAddress().setMobile(seller.getPickupAddress().getMobile());
-            Existingseller.getPickupAddress().setPincode(seller.getPickupAddress().getPincode());
+        if (seller.getPickupAddress() != null) {
+            Address incoming = seller.getPickupAddress();
+            Address existingAddr = existingSeller.getPickupAddress() != null
+                    ? existingSeller.getPickupAddress()
+                    : new Address();
+            if (incoming.getName() != null) existingAddr.setName(incoming.getName());
+            if (incoming.getLocality() != null) existingAddr.setLocality(incoming.getLocality());
+            if (incoming.getAddress() != null) existingAddr.setAddress(incoming.getAddress());
+            if (incoming.getCity() != null) existingAddr.setCity(incoming.getCity());
+            if (incoming.getState() != null) existingAddr.setState(incoming.getState());
+            if (incoming.getPincode() != null) existingAddr.setPincode(incoming.getPincode());
+            if (incoming.getMobile() != null) existingAddr.setMobile(incoming.getMobile());
+            existingSeller.setPickupAddress(existingAddr);
         }
-        if (seller.getGSTIN() != null){
-            Existingseller.setGSTIN(seller.getGSTIN());
-        }
-        return sellerRepository.save(Existingseller);
+
+        return sellerRepository.save(existingSeller);
     }
 
     @Override
@@ -127,9 +198,12 @@ public class SellerServiceImpl implements SellerService {
     }
 
     @Override
+    @Transactional
     public Seller verifyEmail(String email, String otp) throws Exception {
         Seller seller = getSellerByEmail(email);
         seller.setEmailVerified(true);
+        // Set ACTIVE upon email verification (keep PENDING_VERIFICATION if you require manual admin approval)
+        seller.setAccountStatus(AccountStatus.ACTIVE);
         return sellerRepository.save(seller);
     }
 
@@ -138,5 +212,10 @@ public class SellerServiceImpl implements SellerService {
         Seller seller = getSellerById(sellerId);
         seller.setAccountStatus(status);
         return sellerRepository.save(seller);
+    }
+
+    @Override
+    public Seller getSellerProfileByEmail(String email) throws Exception {
+        return getSellerByEmail(email);
     }
 }

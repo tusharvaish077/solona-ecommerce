@@ -12,7 +12,7 @@ import java.util.List;
 
 @RestController
 @RequiredArgsConstructor
-@RequestMapping("/admin/deals")
+@RequestMapping("/api/admin/deals")
 public class DealController {
     private final DealService dealService;
 

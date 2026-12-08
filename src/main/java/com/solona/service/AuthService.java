@@ -3,7 +3,7 @@ package com.solona.service;
 import com.solona.domain.USER_ROLE;
 import com.solona.request.LoginRequest;
 import com.solona.response.AuthResponse;
-import com.solona.response.SignupRequest;
+import com.solona.request.SignupRequest;
 
 public interface AuthService {
 

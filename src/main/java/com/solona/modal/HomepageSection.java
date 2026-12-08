@@ -4,11 +4,8 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.solona.domain.SectionType;
 import jakarta.persistence.*;
 import lombok.Data;
-import lombok.Getter;
-import lombok.Setter;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
-import org.json.JSONObject;
 
 import java.time.LocalDateTime;
 
@@ -16,6 +13,7 @@ import java.time.LocalDateTime;
 @Table(name = "homepage_section")
 @Data
 public class HomepageSection {
+
     @Id
     @GeneratedValue(strategy = GenerationType.AUTO)
     private Long id;
@@ -24,9 +22,14 @@ public class HomepageSection {
     private SectionType sectionType;
 
     private String title;
+
     private Integer displayOrder;
 
     private Boolean enabled;
+
+    private LocalDateTime startAt;
+
+    private LocalDateTime endAt;
 
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(columnDefinition = "json")
@@ -40,11 +43,13 @@ public class HomepageSection {
     public void prePersist() {
         createdAt = LocalDateTime.now();
         updatedAt = LocalDateTime.now();
+        if (enabled == null) {
+            enabled = Boolean.TRUE;
+        }
     }
 
     @PreUpdate
     public void preUpdate() {
         updatedAt = LocalDateTime.now();
     }
-
 }

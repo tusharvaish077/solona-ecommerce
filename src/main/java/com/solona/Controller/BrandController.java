@@ -39,7 +39,7 @@ public class BrandController {
 
     }
 
-    @PostMapping("/admin/brands")
+    @PostMapping("/api/admin/brands")
     public BrandResponse createBrand(
             @RequestBody CreateBrandRequest request
     ) {
@@ -68,7 +68,7 @@ public class BrandController {
 
     }
 
-    @DeleteMapping("/admin/brands/{id}")
+    @DeleteMapping("/api/admin/brands/{id}")
     public void deleteBrand(
             @PathVariable Long id
     ) {

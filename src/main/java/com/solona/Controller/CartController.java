@@ -20,7 +20,7 @@ import org.springframework.web.bind.annotation.*;
 
 @RestController
 @RequiredArgsConstructor
-@RequestMapping("/cart")
+@RequestMapping("/api/cart")
 public class CartController {
 
     private final CartService cartService;
@@ -34,19 +34,11 @@ public class CartController {
 
     @GetMapping
     public ResponseEntity<Cart> findUserCartHandler(
-            @RequestHeader("Authorization") String jwt
+            @RequestHeader("X-User-Email") String email
     ) throws Exception {
-
-        User user =
-                userService.findUserByJwtToken(jwt);
-
-        Cart cart =
-                cartService.findUserCart(user);
-
-        return new ResponseEntity<>(
-                cart,
-                HttpStatus.OK
-        );
+        User user = userService.findUserByEmail(email);
+        Cart cart = cartService.findUserCart(user);
+        return new ResponseEntity<>(cart, HttpStatus.OK);
     }
 
 

@@ -9,8 +9,14 @@ import com.solona.modal.HomepageSection;
 import com.solona.repository.HomepageSectionRepository;
 import com.solona.service.HomepageService;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 @Service
 public class HomepageServiceImpl implements HomepageService {
@@ -24,10 +30,6 @@ public class HomepageServiceImpl implements HomepageService {
         this.mapper = mapper;
     }
 
-    /**
-     * Private helper method.
-     * Used internally whenever we need the Entity.
-     */
     private HomepageSection getEntityById(Long id) {
         return repository.findById(id)
                 .orElseThrow(() ->
@@ -36,75 +38,76 @@ public class HomepageServiceImpl implements HomepageService {
     }
 
     @Override
+    @Transactional(readOnly = true)
     public List<HomepageSectionResponse> getEnabledSections() {
-
         List<HomepageSection> sections =
-                repository.findByEnabledTrueOrderByDisplayOrderAsc();
-
+                repository.findActiveSections(LocalDateTime.now());
         return mapper.toResponseList(sections);
     }
 
     @Override
+    @Transactional(readOnly = true)
     public List<HomepageSectionResponse> getAllSections() {
-
         List<HomepageSection> sections =
                 repository.findAllByOrderByDisplayOrderAsc();
-
         return mapper.toResponseList(sections);
     }
 
     @Override
+    @Transactional(readOnly = true)
     public HomepageSectionResponse getSectionById(Long id) {
-
-        HomepageSection section = getEntityById(id);
-
-        return mapper.toResponse(section);
+        return mapper.toResponse(getEntityById(id));
     }
 
     @Override
+    @Transactional
     public HomepageSectionResponse createSection(CreateHomepageSectionRequest request) {
-
         HomepageSection section = mapper.toEntity(request);
-
         section = repository.save(section);
-
         return mapper.toResponse(section);
     }
 
     @Override
+    @Transactional
     public HomepageSectionResponse updateSection(Long id,
                                                  UpdateHomepageSectionRequest request) {
-
         HomepageSection section = getEntityById(id);
-
         mapper.updateEntity(section, request);
-
         section = repository.save(section);
-
         return mapper.toResponse(section);
     }
 
     @Override
+    @Transactional
     public void deleteSection(Long id) {
-
         HomepageSection section = getEntityById(id);
-
         repository.delete(section);
     }
 
-
-
     @Override
+    @Transactional
     public List<HomepageSectionResponse> reorderSections(List<Long> orderedSectionIds) {
-
-        for (int i = 0; i < orderedSectionIds.size(); i++) {
-
-            HomepageSection section = getEntityById(orderedSectionIds.get(i));
-
-            section.setDisplayOrder(i + 1);
-
-            repository.save(section);
+        if (orderedSectionIds == null || orderedSectionIds.isEmpty()) {
+            return getAllSections();
         }
+
+        Map<Long, HomepageSection> sectionMap = repository.findAllById(orderedSectionIds)
+                .stream()
+                .collect(Collectors.toMap(HomepageSection::getId, Function.identity()));
+
+        List<HomepageSection> updated = new ArrayList<>(orderedSectionIds.size());
+        for (int i = 0; i < orderedSectionIds.size(); i++) {
+            Long sectionId = orderedSectionIds.get(i);
+            HomepageSection section = sectionMap.get(sectionId);
+            if (section == null) {
+                throw new ResourceNotFoundException(
+                        "Homepage Section not found with id : " + sectionId);
+            }
+            section.setDisplayOrder(i + 1);
+            updated.add(section);
+        }
+
+        repository.saveAll(updated);
 
         return mapper.toResponseList(
                 repository.findAllByOrderByDisplayOrderAsc()
@@ -112,49 +115,32 @@ public class HomepageServiceImpl implements HomepageService {
     }
 
     @Override
-    public HomepageSectionResponse updateDisplayOrder(Long id,
-                                                      Integer displayOrder) {
-
+    @Transactional
+    public HomepageSectionResponse updateDisplayOrder(Long id, Integer displayOrder) {
         HomepageSection section = getEntityById(id);
-
         section.setDisplayOrder(displayOrder);
-
         section = repository.save(section);
-
         return mapper.toResponse(section);
     }
 
     @Override
+    @Transactional
     public HomepageSectionResponse updateStatus(Long id, Boolean enabled) {
         HomepageSection section = getEntityById(id);
-
         section.setEnabled(enabled);
-
         section = repository.save(section);
-
         return mapper.toResponse(section);
     }
 
     @Override
+    @Transactional
     public HomepageSectionResponse enableSection(Long id) {
-        HomepageSection section = getEntityById(id);
-
-        section.setEnabled(Boolean.TRUE);
-
-        section = repository.save(section);
-
-        return mapper.toResponse(section);
+        return updateStatus(id, Boolean.TRUE);
     }
 
     @Override
+    @Transactional
     public HomepageSectionResponse disableSection(Long id) {
-        HomepageSection section = getEntityById(id);
-
-        section.setEnabled(Boolean.FALSE);
-
-        section = repository.save(section);
-
-        return mapper.toResponse(section);
+        return updateStatus(id, Boolean.FALSE);
     }
-
 }

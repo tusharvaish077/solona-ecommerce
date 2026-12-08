@@ -1,13 +1,23 @@
 package com.solona.modal;
 
-
 import com.solona.domain.PaymentMethod;
 import com.solona.domain.PaymentOrderStatus;
-import jakarta.persistence.*;
-import lombok.*;
+import jakarta.persistence.CollectionTable;
+import jakarta.persistence.Column;
+import jakarta.persistence.ElementCollection;
+import jakarta.persistence.Entity;
+import jakarta.persistence.FetchType;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.ManyToOne;
+import lombok.AllArgsConstructor;
+import lombok.Data;
+import lombok.NoArgsConstructor;
 
-import java.security.PrivilegedAction;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.List;
 
 @Entity
 @Data
@@ -27,6 +37,11 @@ public class PaymentOrder {
     @ManyToOne
     private User user;
 
-    @OneToMany
-    private Set<Order>orders = new HashSet<>();
+    @ElementCollection(fetch = FetchType.EAGER)
+    @CollectionTable(
+            name = "payment_order_order_ids",
+            joinColumns = @JoinColumn(name = "payment_order_id")
+    )
+    @Column(name = "order_id")
+    private List<Long> orderIds = new ArrayList<>();
 }
